@@ -11,3 +11,4 @@
 /docker/config.yaml
 /docker/ssh/
 /.env
+/http_ssh_proxy.exe

@@ -1,10 +1,10 @@
 module github.com/hightemp/http_ssh_proxy
 
-go 1.26.11
+go 1.27.5
 
 require (
-	golang.org/x/crypto v0.56.0
+	golang.org/x/crypto v0.58.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 
-require golang.org/x/sys v0.47.0 // indirect
+require golang.org/x/sys v0.49.0 // indirect
