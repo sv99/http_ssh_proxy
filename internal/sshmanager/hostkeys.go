@@ -119,8 +119,7 @@ func newHostKeyVerifier(cfg *config.Config) (*hostKeyVerifier, error) {
 				actual := ssh.FingerprintSHA256(key)
 				if subtle.ConstantTimeCompare([]byte(actual), []byte(fingerprint)) != 1 {
 					return &hostKeyError{
-						msg: fmt.Sprintf("SSH host key mismatch for %s: expected %s, server presented %s %s; "+
-							"the pinned fingerprint must belong to the key type the server presents",
+						msg: fmt.Sprintf("SSH host key mismatch for %s: expected %s, server presented %s %s",
 							hostname, fingerprint, key.Type(), actual),
 						cause: errors.New("fingerprint mismatch"),
 					}
