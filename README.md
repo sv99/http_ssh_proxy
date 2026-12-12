@@ -25,7 +25,7 @@ graceful shutdown.
 
 ## Requirements
 
-- Go 1.26.11 or later when building from source.
+- Go 1.27.5 or later when building from source.
 - An SSH server that permits TCP forwarding.
 - A trusted SSH host key verifier and at least one SSH authentication method.
 - A TLS certificate when using `proto: https`.
@@ -39,41 +39,53 @@ cp config.example.yaml config.yaml
 ```
 
 ```yaml
-# Safe defaults: loopback-only HTTP listener and SSH port 22.
-listen_addr: "127.0.0.1:8888"
-username: ""                         # Set both fields or neither
-password: ""
-proto: "http"                        # http or https
-# stealth_enabled: false             # Look like a web server to strangers
-# stealth_server_header: "nginx"
-# stealth_auth_host: "login.example" # Secret host that still returns 407
+# Safe defaults are listen_addr: 127.0.0.1:8888, proto: http, and ssh_port: 22.
+# listen_addr: 127.0.0.1:8888
+# username: ""  # Set username and password together
+# password: ""
+# proto: http
 
-max_connections: 128
-tunnel_idle_timeout_seconds: 300
-shutdown_timeout_seconds: 15
+# Stealth mode: answer unauthenticated and direct (non-proxy) requests with a
+# web-server-like 404 instead of 407/400. Clients must send Proxy-Authorization
+# preemptively (curl and most libraries do). Browsers first open
+# http://<stealth_auth_host>/ through the proxy to get the 407 prompt.
+# stealth_enabled: false
+# stealth_server_header: nginx        # Empty omits the Server header
+# stealth_auth_host: login.example    # Requires username and password
 
-# Disabled by default. Set to true to route through one of the proxies below.
-upstreams_enabled: false
-upstream_strategy: "roundrobin"      # roundrobin or random
-upstreams:
-  - "http://user:password@proxy-a.example.com:3128"
-  - "https://user:password@proxy-b.example.com:443"
-  - "socks5://user:password@proxy-c.example.com:1080"
+# Resource and shutdown limits.
+# max_connections: 128
+# tunnel_idle_timeout_seconds: 300
+# shutdown_timeout_seconds: 15
 
-ssh_host: "ssh.example.com"
-ssh_port: 22
-ssh_user: "proxy"
-ssh_pass: ""                         # Password, private key, or both
-ssh_key_file: "/home/user/.ssh/id_ed25519"
-ssh_reconnect_attempts: 3
+# Optional upstream proxies reached through the SSH tunnel. They are disabled
+# by default; set upstreams_enabled: true to use the list below. Supported
+# schemes: http, https, socks (SOCKS5 alias), socks5, and socks5h.
+# upstreams_enabled: false
+# upstream_strategy: roundrobin
+# upstreams:
+#   - http://user:password@proxy-a.example.com:3128
+#   - https://user:password@proxy-b.example.com:443
+#   - socks5://user:password@proxy-c.example.com:1080
 
-ssh_known_hosts_file: "/home/user/.ssh/known_hosts" # Exactly one verifier
-# ssh_host_key_fingerprint: "SHA256:..."             # Alternative verifier
-# ssh_known_hosts_accept_new: false                  # Record unknown hosts automatically
+ssh_host: ssh.example.com
+# ssh_port: 22
+ssh_user: proxy
+# ssh_pass: ""
+# ssh_key_file: ~/.ssh/id_ed25519
+# ssh_reconnect_attempts: 3
 
-# Required for proto: https
-# pem_path: "./server.pem"
-# key_path: "./server.key"
+# Defaults to ~/.ssh/known_hosts in strict mode. Set only one verifier explicitly.
+# ssh_known_hosts_file: ~/.ssh/known_hosts
+# ssh_host_key_fingerprint: SHA256:REPLACE_WITH_SERVER_HOST_KEY_FINGERPRINT
+# Record keys of hosts missing from ssh_known_hosts_file on first connection
+# (like OpenSSH StrictHostKeyChecking=accept-new). Changed keys are still
+# rejected. Prefer `http_ssh_proxy -trust-host-key` to review the key first.
+# ssh_known_hosts_accept_new: false
+
+# Required only when proto is https.
+# pem_path: ./server.pem
+# key_path: ./server.key
 ```
 
 The loader rejects unknown fields, multiple YAML documents, invalid addresses
@@ -107,6 +119,15 @@ HTTP CONNECT or SOCKS5 CONNECT handshake as appropriate. Hostnames sent through
 SOCKS are resolved by the SOCKS proxy. HTTPS upstream certificates are verified
 against the operating system trust store with TLS 1.2 or newer.
 
+SSH paths beginning with `~/` use the home directory of the account that runs
+the proxy. If both `ssh_pass` and `ssh_key_file` are omitted, the proxy tries
+the usable keys `id_ed25519`, `id_ecdsa`, and `id_rsa` under `~/.ssh`.
+When both methods are configured, it tries the password first.
+
+If neither verifier is configured, the proxy requires an existing
+`~/.ssh/known_hosts` and verifies it in strict mode. Both `-trust-host-key`
+and `ssh_known_hosts_accept_new` require an explicit `ssh_known_hosts_file`.
+
 Obtain the SSH host key or fingerprint through a trusted channel. Do not accept
 an unknown key from the same untrusted connection that the proxy will use.
 
@@ -139,8 +160,9 @@ exist), or run `-trust-host-key` manually instead.
 
 With `ssh_known_hosts_file`, only the key types listed for the host are offered
 during key exchange, so listing just one of the server's key types is enough. A
-pinned `ssh_host_key_fingerprint` must belong to the key type the server
-negotiates; the mismatch error names that type.
+pinned `ssh_host_key_fingerprint` is checked against Ed25519, ECDSA, and RSA
+keys the server offers, within a single handshake time budget. The initial attempt uses the SSH library's
+default negotiation, which also supports pinned host certificates.
 
 ### Stealth mode
 
@@ -182,6 +204,9 @@ deliberately replace both output files, set `FORCE=1`. Production deployments
 should use a certificate issued for the actual proxy hostname.
 
 ## Build and run
+
+With mise, run `mise install`, then `mise run build` or `mise run check`.
+The build and check tasks also work with Windows PowerShell.
 
 ```bash
 make build

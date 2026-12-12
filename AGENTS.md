@@ -93,7 +93,7 @@ commit that changes behavior:
 gofmt -w <changed-go-files>
 make check
 GOTOOLCHAIN="$(go env GOVERSION)" \
-  go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2 run
+  go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run
 ```
 
 `make check` performs readonly module checks, `go vet`, race-enabled coverage,
